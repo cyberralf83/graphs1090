@@ -4,7 +4,10 @@ set -e
 trap 'echo "[ERROR] Error in line $LINENO when executing: $BASH_COMMAND"' ERR
 renice 10 $$
 
-repo="https://github.com/wiedehopf/graphs1090"
+# Managed copy: installs only from the reviewed "cleared" branch of this fork,
+# never from upstream. See CLEARED.md.
+repo="https://github.com/cyberralf83/graphs1090"
+branch="cleared"
 ipath=/usr/share/graphs1090
 install=0
 
@@ -51,12 +54,6 @@ then
             for package in $packages; do
                 apt-get install -y --no-install-suggests --no-install-recommends $package || true
             done
-            if grep -qs -e 'Jammy Jellyfish' /etc/os-release; then
-                apt purge -y collectd || true
-                apt purge -y collectd-core || true
-                wget -O /tmp/collectd-core.deb http://mirrors.kernel.org/ubuntu/pool/universe/c/collectd/collectd-core_5.12.0-11_amd64.deb || true
-                dpkg -i /tmp/collectd-core.deb || true
-            fi
             if ! command -v collectd &>/dev/null; then
                 echo "ERROR: couldn't  install collectd, it's probably a ubuntu issue ... try installing it manually then rerun this install script!"
             fi
@@ -103,7 +100,7 @@ function getGIT() {
 
 # Check if update is needed by comparing versions
 if [[ "$1" != "test" ]] && [[ "$1" != "reinstall" ]]; then
-    remote_version=$(wget --timeout=10 -q -O - "$repo/raw/master/version" 2>/dev/null | head -1) || true
+    remote_version=$(wget --timeout=10 -q -O - "$repo/raw/$branch/version" 2>/dev/null | head -1) || true
     local_version=$(head -1 "$ipath/version" 2>/dev/null) || true
     if [[ -n "$remote_version" ]] && [[ -n "$local_version" ]] && [[ "$remote_version" == "$local_version" ]] && [[ -f "$ipath/html/index.html" ]]; then
         echo "graphs1090 is already up to date ($local_version)"
@@ -114,11 +111,11 @@ fi
 if [[ "$1" == "test" ]]
 then
 	true
-elif getGIT "$repo" "master" "$ipath/git" && cd "$ipath/git"; then
+elif getGIT "$repo" "$branch" "$ipath/git" && cd "$ipath/git"; then
     true
-elif wget --timeout=30 -q -O /tmp/master.zip $repo/archive/master.zip && unzip -q -o master.zip
+elif cd /tmp && wget --timeout=30 -q -O /tmp/$branch.zip $repo/archive/$branch.zip && unzip -q -o $branch.zip
 then
-	cd /tmp/graphs1090-master
+	cd /tmp/graphs1090-$branch
 else
 	echo "Unable to download files, exiting! (Maybe try again?)"
 	exit 1
@@ -291,9 +288,6 @@ fi
 
 systemctl enable graphs1090
 systemctl restart graphs1090
-
-#fix readonly remount logic in fr24feed update script
-sed -i -e 's?$(mount | grep " on / " | grep rw)?{ mount | grep " on / " | grep rw; }?' /usr/lib/fr24/fr24feed_updater.sh &>/dev/null || true
 
 echo --------------
 echo --------------
